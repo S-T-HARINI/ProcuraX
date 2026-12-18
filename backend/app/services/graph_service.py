@@ -33,6 +33,8 @@ class GraphService:
             suppliers=suppliers_data,
             allocation_result=opt_res_dict,
             scenario_impact=scenario_impact_dict,
+            risks=request.risks,
+            conflicts=request.conflicts,
         )
 
         nodes: List[GraphNode] = []

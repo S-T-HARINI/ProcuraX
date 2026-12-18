@@ -19,6 +19,29 @@ class BaseOptimizationService(Protocol):
         ...
 
 
+def _has_active_scenario(scenario_dict: Optional[Dict[str, Any]]) -> bool:
+    """Return True only when a scenario specifies a non-trivial disruption."""
+    if not scenario_dict:
+        return False
+
+    scenario_type = scenario_dict.get("type")
+    if scenario_type in ("supplier_unavailability", "supplier_shutdown", "unavailability"):
+        return bool(scenario_dict.get("supplier_id") or scenario_dict.get("supplier_ids"))
+
+    return any(
+        [
+            float(scenario_dict.get("percentage") or 0.0) != 0.0,
+            scenario_dict.get("amount") is not None,
+            scenario_dict.get("reduction_amount") is not None,
+            bool(scenario_dict.get("price_multipliers")),
+            bool(scenario_dict.get("capacity_reductions")),
+            bool(scenario_dict.get("transport_multipliers")),
+            bool(scenario_dict.get("unavailable_suppliers")),
+            bool(scenario_dict.get("scenarios")),
+        ]
+    )
+
+
 class OptimizationService:
     """
     Service layer bridging API requests to Person 3's optimization solver & scenario engine.
@@ -32,7 +55,7 @@ class OptimizationService:
         scenario_dict = request.scenario.model_dump() if request.scenario else None
 
         scenario_impact_res = None
-        if scenario_dict and any(scenario_dict.values()):
+        if _has_active_scenario(scenario_dict):
             # Run scenario simulation using Person 3's scenario engine
             scenario_impact_res = simulate_scenario(
                 suppliers=suppliers_data,

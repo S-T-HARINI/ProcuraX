@@ -250,3 +250,31 @@ def test_build_evidence_graph_with_scenario(graph_test_suppliers):
 
     shock_edges = [e for e in graph["edges"] if e.get("relation_type") == "SIMULATES_SHOCK_ON"]
     assert len(shock_edges) == 1
+
+
+def test_generate_graph_forwards_risks_and_conflicts():
+    payload = {
+        "suppliers": SAMPLE_SUPPLIERS,
+        "risks": [
+            {
+                "supplier_id": "SUP-001",
+                "risk_type": "SingleSourceRisk",
+                "severity": "medium",
+                "description": "Only one quoted supplier available.",
+            }
+        ],
+        "conflicts": [
+            {
+                "field": "unit_price",
+                "description": "Invoice draft lists INR 85 vs quote INR 80.",
+                "supplier_ids": ["SUP-001"],
+            }
+        ],
+    }
+    response = client.post("/api/graph", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    node_types = {n["type"] for n in data["nodes"]}
+    assert "supplier_risk" in node_types
+    assert "conflict" in node_types
+    assert data["metadata"]["has_conflicts"] is True
