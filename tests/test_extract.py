@@ -45,3 +45,37 @@ def test_extract_claims_preserves_missing_fields():
     missing_claim = next((c for c in supp["claims"] if c["value"] is None), None)
     if missing_claim:
         assert missing_claim["value"] is None  # Preserved as null, never 0
+
+
+def test_extract_does_not_duplicate_raw_text_with_parsed_pages(monkeypatch):
+    from backend.app.models import DocumentPage, ExtractRequest
+    from backend.app.services import extraction_service as ext_mod
+
+    captured = {}
+
+    def fake_extract(document_text, source_file, source_pages=None, **kwargs):
+        captured["document_text"] = document_text
+        captured["source_pages"] = source_pages
+        return {
+            "supplier_id": "SUP-001",
+            "supplier_name": "Apex Eco Solutions",
+            "unit_price": 80.0,
+            "currency": "INR",
+            "missing_fields": [],
+            "conflicting_fields": [],
+            "claims": [],
+            "metadata": {"is_synthetic": True, "extraction_engine": "MOCK"},
+        }
+
+    monkeypatch.setattr(ext_mod, "extract_supplier_data", fake_extract)
+    svc = ext_mod.ExtractionService()
+    req = ExtractRequest(
+        filename="quote.pdf",
+        raw_text="--- Page 1 ---\nUnit price: INR 80",
+        parsed_pages=[DocumentPage(page_number=1, text="Unit price: INR 80")],
+        use_mock=True,
+    )
+    svc.extract(req)
+
+    assert captured["document_text"].count("Unit price: INR 80") == 1
+    assert captured["source_pages"] == {1: "Unit price: INR 80"}

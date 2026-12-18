@@ -79,10 +79,16 @@ class ExtractResponse(BaseModel):
 
 
 class OptimizationScenario(BaseModel):
-    type: str = "price_increase"  # "price_increase" | "capacity_reduction" | "compound"
+    type: str = "price_increase"  # "price_increase" | "transport_cost_change" | "capacity_reduction" | "supplier_unavailability" | "compound"
     supplier_id: Optional[str] = None
+    supplier_ids: Optional[List[str]] = None
     percentage: float = 0.0
+    amount: Optional[float] = None
     reduction_amount: Optional[int] = None
+    price_multipliers: Dict[str, float] = Field(default_factory=dict)
+    capacity_reductions: Dict[str, float] = Field(default_factory=dict)
+    transport_multipliers: Dict[str, float] = Field(default_factory=dict)
+    unavailable_suppliers: List[str] = Field(default_factory=list)
     scenarios: Optional[List[Dict[str, Any]]] = None
 
 
@@ -143,6 +149,8 @@ class GraphRequest(BaseModel):
     suppliers: List[SupplierQuote]
     optimization_result: Optional[OptimizationResponse] = None
     scenario_impact: Optional[Dict[str, Any]] = None
+    risks: Optional[List[Dict[str, Any]]] = None
+    conflicts: Optional[List[Dict[str, Any]]] = None
 
 
 class GraphResponse(BaseModel):

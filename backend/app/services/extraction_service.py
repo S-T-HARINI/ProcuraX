@@ -28,8 +28,10 @@ class ExtractionService:
     def extract(self, request: ExtractRequest) -> ExtractResponse:
         filename = request.filename or "supplier_quotation.pdf"
         raw_text = request.raw_text or ""
-        if request.parsed_pages:
-            raw_text += "\n" + "\n".join([f"--- Page {p.page_number} ---\n{p.text}" for p in request.parsed_pages])
+        if not raw_text.strip() and request.parsed_pages:
+            raw_text = "\n\n".join(
+                [f"--- Page {p.page_number} ---\n{p.text}" for p in request.parsed_pages]
+            )
 
         if not raw_text.strip():
             raw_text = f"Demonstration quotation text for {filename}."
