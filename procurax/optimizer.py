@@ -227,7 +227,15 @@ def optimize_allocation(
             rate = currency_rates.get(pair, currency_rates.get(s_curr, 1.0))
 
         p = float(s["unit_price"]) * rate
-        t = float(s.get("transport_cost") or 0.0) * rate
+        raw_t = s.get("transport_cost")
+        if raw_t is None:
+            warnings.append(
+                f"Supplier {s.get('supplier_id', 'UNKNOWN')} is missing transport_cost; "
+                "using 0.0 only as a solver lower bound, landed cost will remain null/incomplete."
+            )
+            t = 0.0
+        else:
+            t = float(raw_t) * rate
         c = int(s["capacity"])
         m = int(s.get("moq") or 1)
 
@@ -430,6 +438,7 @@ def optimize_allocation(
     total_allocated = 0
 
     allocated_map = {}
+    has_incomplete_allocated_cost = False
     for i, s in enumerate(eligible_suppliers):
         q_val = int(round(allocated_x[i]))
         sup_id = s.get("supplier_id", "UNKNOWN")
@@ -446,10 +455,17 @@ def optimize_allocation(
                 target_currency=base_currency,
                 currency_rates=currency_rates,
             )
-            landed = cost_details.get("total_landed_cost") or 0.0
-            eff_price = round(cost_details.get("unit_price") or 0.0, 2)
-            t_cost = round(cost_details.get("transport_cost") or 0.0, 2)
-            unit_t_cost = round(t_cost / max(1, q_val), 2)
+            raw_landed = cost_details.get("total_landed_cost")
+            landed = round(float(raw_landed), 2) if raw_landed is not None else None
+            if landed is None:
+                has_incomplete_allocated_cost = True
+                warnings.extend(cost_details.get("warnings", []))
+
+            raw_eff_price = cost_details.get("unit_price")
+            eff_price = round(float(raw_eff_price), 2) if raw_eff_price is not None else None
+            raw_t_cost = cost_details.get("transport_cost")
+            t_cost = round(float(raw_t_cost), 2) if raw_t_cost is not None else None
+            unit_t_cost = round(t_cost / max(1, q_val), 2) if t_cost is not None else None
             utilization_pct = round((q_val / max(1, cap)) * 100.0, 2)
             share_pct = round((q_val / demand) * 100.0, 2) if demand > 0 else 0.0
 
@@ -462,7 +478,7 @@ def optimize_allocation(
                 "transport_cost": t_cost,
                 "unit_transport_cost": unit_t_cost,
                 "landed_cost": landed,
-                "cost_per_unit": round(landed / q_val, 4),
+                "cost_per_unit": round(landed / q_val, 4) if landed is not None else None,
                 "capacity": cap,
                 "moq": moq,
                 "capacity_utilization_pct": utilization_pct,
@@ -522,13 +538,20 @@ def optimize_allocation(
             })
             unassigned_list.append(sid)
 
-    total_cost_final = round(float(res.fun), 2)
-    budget_pct = round((total_cost_final / budget) * 100.0, 2) if budget and budget > 0 else None
-
-    explanations.append(
-        f"Optimal allocation found meeting {total_allocated}/{demand} units across {len(allocations_list)} supplier(s) "
-        f"for a total cost of {total_cost_final:,.2f} {base_currency}."
-    )
+    if has_incomplete_allocated_cost:
+        total_cost_final = None
+        budget_pct = None
+        explanations.append(
+            f"Allocation found meeting {total_allocated}/{demand} units across {len(allocations_list)} supplier(s), "
+            f"but total landed cost is incomplete (null) because one or more allocated suppliers are missing transport_cost."
+        )
+    else:
+        total_cost_final = round(float(res.fun), 2)
+        budget_pct = round((total_cost_final / budget) * 100.0, 2) if budget and budget > 0 else None
+        explanations.append(
+            f"Optimal allocation found meeting {total_allocated}/{demand} units across {len(allocations_list)} supplier(s) "
+            f"for a total cost of {total_cost_final:,.2f} {base_currency}."
+        )
 
     return {
         "status": "optimal",

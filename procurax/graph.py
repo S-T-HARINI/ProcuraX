@@ -249,7 +249,10 @@ def build_procurement_graph(
     for s in supplier_dicts:
         sid = s.get("supplier_id")
         for cf in s.get("conflicting_fields", []):
-            if not any(c.get("field") == cf for c in conflict_list):
+            if not any(
+                c.get("field") == cf and sid in (c.get("supplier_ids") or [])
+                for c in conflict_list
+            ):
                 conflict_list.append({
                     "field": cf,
                     "description": f"Conflicting information reported for field '{cf}' on {sid}",
@@ -348,6 +351,12 @@ def build_procurement_graph(
                     label="risk exposure",
                 )
 
+    def _first_not_none(*values: Any, default: Any = None) -> Any:
+        for val in values:
+            if val is not None:
+                return val
+        return default
+
     # 5. Optimization & Allocation Nodes
     allocations = alloc_dict.get("allocations", [])
     recommendation_node_id = "decision:recommendation"
@@ -360,11 +369,11 @@ def build_procurement_graph(
         label="Sourcing Recommendation",
         status=alloc_dict.get("status", "unknown"),
         is_feasible=alloc_dict.get("is_feasible", False),
-        demanded_quantity=alloc_dict.get("requested_demand") or alloc_dict.get("target_demand", 0),
-        allocated_quantity=alloc_dict.get("allocated_demand") or alloc_dict.get("total_allocated_quantity", 0),
-        total_procurement_cost=alloc_dict.get("total_cost") or alloc_dict.get("total_landed_cost"),
+        demanded_quantity=_first_not_none(alloc_dict.get("requested_demand"), alloc_dict.get("target_demand"), default=0),
+        allocated_quantity=_first_not_none(alloc_dict.get("allocated_demand"), alloc_dict.get("total_allocated_quantity"), default=0),
+        total_procurement_cost=_first_not_none(alloc_dict.get("total_cost"), alloc_dict.get("total_landed_cost")),
         currency=alloc_dict.get("currency", "INR"),
-        budget=alloc_dict.get("budget") or alloc_dict.get("budget_limit"),
+        budget=_first_not_none(alloc_dict.get("budget"), alloc_dict.get("budget_limit")),
         budget_utilized_pct=alloc_dict.get("budget_utilized_pct"),
     )
 
@@ -377,8 +386,8 @@ def build_procurement_graph(
         sup_id = a_data.get("supplier_id", "UNKNOWN")
         qty = a_data.get("allocated_quantity", 0)
         cost_bd = a_data.get("cost_breakdown") or {}
-        landed = a_data.get("landed_cost") or cost_bd.get("total_landed_cost")
-        cost_unit = a_data.get("effective_unit_price") or cost_bd.get("cost_per_unit")
+        landed = _first_not_none(a_data.get("landed_cost"), cost_bd.get("total_landed_cost"))
+        cost_unit = _first_not_none(a_data.get("effective_unit_price"), cost_bd.get("cost_per_unit"))
 
         alloc_node_id = f"allocation:{sup_id}"
         G.add_node(
